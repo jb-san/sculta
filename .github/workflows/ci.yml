@@ -22,6 +22,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Run Clippy lints
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - name: Check optional USD interchange
+        run: cargo test --locked --features usd -p sculta-core -p sculta-lang --test usd
       - name: Run Rust workspace test suite
         run: >
           cargo test --locked --release
@@ -44,6 +46,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y binaryen
       - name: Build WASM and run npm smoke tests
         run: npm run build:wasm && npm test
+      - name: Check standalone WASM with optional USD codecs
+        run: |
+          cargo build --locked --profile wasm-release --target wasm32-unknown-unknown -p sculta-wasm --features usd
+          node tests/usd_wasm.mjs
 
   local-path-guard:
     name: Local path guard

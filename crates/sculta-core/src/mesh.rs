@@ -157,6 +157,10 @@ pub struct Material {
     /// glTF `emissiveTexture`, sampled with the faces' `uvs` (`TEXCOORD_0`).
     #[serde(skip)]
     pub emissive_tex: Option<Texture>,
+    /// Preview Surface maps, including sampler settings and per-channel transforms.
+    #[cfg(feature = "usd")]
+    #[serde(skip)]
+    pub usd_maps: BTreeMap<crate::usd::Channel, crate::usd::TextureMap>,
 }
 
 impl Default for Material {
@@ -173,6 +177,8 @@ impl Default for Material {
             double_sided: false,
             base_color_tex: None,
             emissive_tex: None,
+            #[cfg(feature = "usd")]
+            usd_maps: BTreeMap::new(),
         }
     }
 }

@@ -9,6 +9,9 @@ description = "Zero-dependency WebAssembly core for Sculta (Node.js, Deno, Bun, 
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+usd = ["sculta-core/usd", "sculta-lang/usd"]
+
 [dependencies]
 sculta-core = { path = "../sculta-core" }
 sculta-lang = { path = "../sculta-lang" }

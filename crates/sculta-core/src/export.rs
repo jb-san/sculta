@@ -2790,8 +2790,6 @@ const EXPORT_ROUTES: &[(&str, &str)] = &[
     ("gltf", "glb"),
     ("off", "obj"),
     ("ply", "stl"),
-    ("usd", "glb"),
-    ("usdz", "glb"),
     ("vrml", "glb"),
     ("wrl", "glb"),
     ("x3d", "glb"),
@@ -2803,7 +2801,13 @@ const EXPORT_ROUTES: &[(&str, &str)] = &[
 pub(crate) fn unsupported_export_extension(kind: &str, ext: &str, supported: &[&str]) -> String {
     let ext = ext.trim_start_matches('.').to_ascii_lowercase();
     let list = supported.join(", .");
+    #[cfg(feature = "usd")]
+    let list = format!("{list}, .usd, .usda, .usdc, .usdz");
     let mut msg = format!("unsupported {kind} extension '.{ext}' (supported: .{list})");
+    #[cfg(not(feature = "usd"))]
+    if crate::import::is_usd_extension(&ext) {
+        msg.push_str(&format!(". {}", crate::import::USD_HINT));
+    }
     if let Some(closest) = closest_export_extension(&ext, supported) {
         msg.push_str(&format!(". Closest supported format is .{closest}."));
         if ext == "fbx" {
@@ -2844,7 +2848,7 @@ pub fn export_mesh_bytes(mesh: &PolyMesh, ext: &str) -> Result<Vec<u8>, String> 
 
 /// Export by extension string into memory bytes for a model authored in `unit`.
 ///
-/// - `3mf` / `step` / `stp`: coordinates are kept in model units and the unit is declared in the file.
+/// - USD (optional), `3mf` / `step` / `stp`: coordinates are kept in model units and the unit is declared in the file.
 /// - `glb`: glTF is defined in metres, so positions are scaled from `unit` to metres.
 /// - `obj` / `stl`: no unit field exists; coordinates are written in model units (slicers read STL as mm).
 pub fn export_mesh_bytes_with_unit(
@@ -2853,6 +2857,8 @@ pub fn export_mesh_bytes_with_unit(
     unit: Unit,
 ) -> Result<Vec<u8>, String> {
     match ext.trim_start_matches('.').to_lowercase().as_str() {
+        #[cfg(feature = "usd")]
+        fmt if crate::usd::is_usd(fmt) => crate::usd::write_usd_bytes(mesh, "sculta_mesh", fmt, unit),
         "glb" => write_glb_bytes_with_unit(mesh, true, unit),
         "obj" => write_obj_bytes(mesh),
         "stl" => write_stl_binary_bytes(mesh),
@@ -3054,6 +3060,13 @@ pub fn validate_export_path(path: &Path, scene: bool) -> Result<(), String> {
         ("export", MESH_FILE_FORMATS)
     };
     let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
+    #[cfg(feature = "usd")]
+    if crate::usd::is_usd(ext) {
+        if !scene && crate::usd::assembly_path(path) {
+            return Err("USD assembly export requires --scene or scene: true".into());
+        }
+        return Ok(());
+    }
     if formats.iter().any(|fmt| fmt.eq_ignore_ascii_case(ext)) {
         Ok(())
     } else {
@@ -3085,6 +3098,13 @@ pub(crate) fn export_mesh_with_name(
         .map(|s| s.to_lowercase())
         .unwrap_or_default();
     match ext.as_str() {
+        #[cfg(feature = "usd")]
+        fmt if crate::usd::is_usd(fmt) => {
+            if crate::usd::assembly_path(path) {
+                return Err("USD assembly export requires --scene or scene: true".into());
+            }
+            crate::usd::mesh_asset(mesh, name, fmt, unit)?.write_to(path).map(|_| ())
+        }
         "glb" => write_named_glb(mesh, path, true, unit, name),
         "obj" => write_obj(mesh, path),
         "stl" => write_stl_binary(mesh, path),

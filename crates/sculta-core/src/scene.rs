@@ -385,7 +385,7 @@ impl Scene {
     }
 
     /// Load a mesh from attached in-memory assets or (if `allow_fs_import`) from disk,
-    /// with an optional explicit `yup` override for `.glb` imports.
+    /// with an optional explicit `yup` override for GLB and USD imports.
     pub fn load_asset_mesh_with_opts(
         &self,
         path_or_key: &str,
@@ -412,18 +412,18 @@ impl Scene {
         } else {
             crate::import::import_mesh_with_opts(&self.resolve_import_path(path_or_key)?, yup)?
         };
-        // glTF positions are always metres (and `.glb` export scales to
+        // GLB and USD decode into metres (and `.glb` export scales to
         // metres), so convert them back to the scene unit. `.obj`/`.stl`
         // carry no unit and are read as model units, matching their export.
         let k = self.unit.meters_per_unit();
-        if is_glb && k != 1.0 {
+        if crate::import::imports_in_meters(ext.unwrap_or("glb")) && k != 1.0 {
             let s = 1.0 / k;
             mesh.scale(Vec3::new(s, s, s));
         }
         Ok(mesh)
     }
 
-    fn resolve_import_path(&self, path_or_key: &str) -> Result<std::path::PathBuf, String> {
+    pub(crate) fn resolve_import_path(&self, path_or_key: &str) -> Result<std::path::PathBuf, String> {
         let target = Path::new(path_or_key);
         if !self.allow_fs_import {
             if let Some(hint) = target.extension().and_then(|s| s.to_str()).and_then(crate::import::step_import_hint) {
@@ -473,17 +473,32 @@ impl Scene {
         ))
     }
 
+    /// Read GLB or USD as named static parts in the current scene unit.
+    pub fn load_scene_parts(&self, path: &str, yup: Option<bool>) -> Result<Vec<(String, PolyMesh)>, String> {
+        self.load_scene_parts_with_warnings(path, yup, &mut GlbImportWarnings::default())
+    }
+
     /// Read a GLB as named, static CAD parts. Positions use the current scene's unit.
     pub fn load_glb_parts(
         &self,
         path_or_key: &str,
         yup: Option<bool>,
     ) -> Result<Vec<(String, PolyMesh)>, String> {
-        self.load_glb_parts_with_warnings(path_or_key, yup, &mut GlbImportWarnings::default())
+        self.load_scene_parts(path_or_key, yup)
     }
 
     /// Read static parts and report discarded GLB texture features.
     pub fn load_glb_parts_with_warnings(
+        &self,
+        path_or_key: &str,
+        yup: Option<bool>,
+        warnings: &mut GlbImportWarnings,
+    ) -> Result<Vec<(String, PolyMesh)>, String> {
+        self.load_scene_parts_with_warnings(path_or_key, yup, warnings)
+    }
+
+    /// Read GLB or USD geometry and report discarded GLB texture features.
+    pub fn load_scene_parts_with_warnings(
         &self,
         path_or_key: &str,
         yup: Option<bool>,
@@ -520,8 +535,22 @@ impl Scene {
         frames: Option<&mut crate::import::GroupFrames>,
         warnings: &mut GlbImportWarnings,
     ) -> Result<Vec<(String, String, PolyMesh)>, String> {
-        let bytes = self.glb_source(path_or_key)?;
-        let mut parts = crate::import::read_glb_geometry(&bytes, yup, true, frames, warnings)?;
+        let mut parts = match Path::new(path_or_key).extension().and_then(|e| e.to_str()) {
+            #[cfg(feature = "usd")]
+            Some(ext) if crate::usd::is_usd(ext) => {
+                if frames.is_some() {
+                    return Err("USD imports bake transforms; frames=true is only supported for GLB".into());
+                }
+                if let Some(bytes) = self.assets.get(path_or_key) {
+                    crate::usd::read_usd_parts(bytes, yup)?
+                } else {
+                    crate::usd::read_usd_parts_file(&self.resolve_import_path(path_or_key)?, yup)?
+                }
+            }
+            #[cfg(not(feature = "usd"))]
+            Some(ext) if crate::import::is_usd_extension(ext) => return Err(crate::import::USD_HINT.into()),
+            _ => crate::import::read_glb_geometry(&self.glb_source(path_or_key)?, yup, true, frames, warnings)?,
+        };
         let scale = 1.0 / self.unit.meters_per_unit();
         if scale != 1.0 {
             for (_, _, mesh) in &mut parts {
@@ -529,6 +558,11 @@ impl Scene {
             }
         }
         Ok(parts)
+    }
+
+    /// Import named parts and groups from a GLB or USD asset atomically.
+    pub fn import_scene(&mut self, path: &str, yup: Option<bool>) -> Result<Vec<String>, SceneError> {
+        self.import_scene_with_warnings(path, yup, false, &mut GlbImportWarnings::default())
     }
 
     /// Place a GLB scene atomically. Optionally retain named rigid parent frames
@@ -539,11 +573,22 @@ impl Scene {
         yup: Option<bool>,
         keep_frames: bool,
     ) -> Result<Vec<String>, SceneError> {
-        self.import_glb_scene_with_warnings(path, yup, keep_frames, &mut GlbImportWarnings::default())
+        self.import_scene_with_warnings(path, yup, keep_frames, &mut GlbImportWarnings::default())
     }
 
     /// Place a GLB scene and report discarded texture features.
     pub fn import_glb_scene_with_warnings(
+        &mut self,
+        path: &str,
+        yup: Option<bool>,
+        keep_frames: bool,
+        warnings: &mut GlbImportWarnings,
+    ) -> Result<Vec<String>, SceneError> {
+        self.import_scene_with_warnings(path, yup, keep_frames, warnings)
+    }
+
+    /// Import GLB or USD parts atomically. Retaining parent frames is GLB-only.
+    pub fn import_scene_with_warnings(
         &mut self,
         path: &str,
         yup: Option<bool>,
@@ -1046,11 +1091,41 @@ impl Scene {
             .collect())
     }
 
-    /// Export ALL named scene parts and lightweight instances to in-memory bytes by extension
-    /// (`glb`, `obj`, `stl`, `3mf`, `step`, `stp`, `png`, `svg`).
+    /// Build a complete USD asset. Assembly mode keeps the editable placements
+    /// in a root layer referencing standalone binary parts.
+    #[cfg(feature = "usd")]
+    pub fn export_usd_asset(&self, ext: &str, assembly: bool) -> Result<crate::usd::UsdAsset, SceneError> {
+        self.require_unperturbed_session()?;
+        if self.parts.is_empty() && self.instances.is_empty() {
+            return Err(SceneError::EmptyScene);
+        }
+        let default = match self.export_settings.pivot {
+            crate::mesh::Pivot::Origin => crate::mesh::Pivot::Center,
+            other => other,
+        };
+        let nodes = self.placed_nodes().map(|n| {
+            let pivot = self
+                .parts
+                .contains_key(n.name)
+                .then(|| n.mesh.pivot.unwrap_or(default));
+            (n.name, n.group, n.mesh.as_ref(), pivot, n.trs)
+        });
+        crate::usd::write_scene(nodes, ext, self.unit, assembly).map_err(SceneError::OpFailed)
+    }
+
+    /// Export all named parts and instances as GLB, OBJ, STL, 3MF, STEP, PNG, SVG,
+    /// or, with the `usd` feature, USD, USDA, USDC or USDZ.
     pub fn export_scene_bytes(&self, ext: &str) -> Result<Vec<u8>, SceneError> {
         self.require_unperturbed_session()?;
         match ext.trim_start_matches('.').to_lowercase().as_str() {
+            #[cfg(feature = "usd")]
+            "assembly.usdz" => self.export_usd_asset("usdz", true)?
+                .into_bytes()
+                .map_err(SceneError::OpFailed),
+            #[cfg(feature = "usd")]
+            fmt if crate::usd::is_usd(fmt) => self.export_usd_asset(fmt, false)?
+                .into_bytes()
+                .map_err(SceneError::OpFailed),
             "glb" => self.export_scene_glb_bytes(true),
             "obj" => {
                 let meshes = self.collect_scene_meshes()?;
@@ -1107,6 +1182,13 @@ impl Scene {
             .map(|s| s.to_lowercase())
             .unwrap_or_default();
         match ext.as_str() {
+            #[cfg(feature = "usd")]
+            fmt if crate::usd::is_usd(fmt) => {
+                let assembly = crate::usd::assembly_path(path);
+                self.export_usd_asset(fmt, assembly)?
+                    .write_to(path)
+                    .map_err(SceneError::OpFailed)
+            }
             "blend" => {
                 let bytes = self.export_scene_glb_bytes(true)?;
                 crate::export::write_blend_from_glb_bytes(&bytes, path)
@@ -1114,18 +1196,12 @@ impl Scene {
                 let len = std::fs::metadata(path).map(|m| m.len() as usize).unwrap_or(0);
                 Ok(len)
             }
-            "glb" | "obj" | "3mf" | "stl" | "step" | "stp" | "png" | "svg" => {
+            _ => {
+                crate::export::validate_export_path(path, true).map_err(SceneError::OpFailed)?;
                 let bytes = self.export_scene_bytes(&ext)?;
                 std::fs::write(path, &bytes).map_err(|e| SceneError::OpFailed(e.to_string()))?;
                 Ok(bytes.len())
             }
-            _ => Err(SceneError::OpFailed(
-                crate::export::unsupported_export_extension(
-                    "scene export",
-                    &ext,
-                    crate::export::SCENE_FILE_FORMATS,
-                ),
-            )),
         }
     }
 

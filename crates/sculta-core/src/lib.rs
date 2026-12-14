@@ -36,6 +36,8 @@ pub(crate) mod simd;
 pub mod spatial;
 pub mod step_brep;
 pub mod units;
+#[cfg(feature = "usd")]
+pub mod usd;
 pub mod uv;
 pub mod uv_policy;
 

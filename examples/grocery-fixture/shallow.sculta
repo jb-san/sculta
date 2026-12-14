@@ -1,0 +1,3 @@
+# A shallower shelf with the same rear-edge origin as the standard shelf.
+units("mm")
+shallow = box(1120,300,24,at=(0,-150,0)) | mat("Graphite steel", color=(0.20,0.25,0.27), metallic=0.65, roughness=0.32)

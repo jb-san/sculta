@@ -9,6 +9,9 @@ description = "Opt-in mechanical CAD, STEP/NURBS import, NURBS surfacing, CNC ma
 name = "sculta-cad"
 path = "src/main.rs"
 
+[features]
+usd = ["sculta-core/usd", "sculta-lang/usd"]
+
 [dependencies]
 sculta-core = { path = "../sculta-core" }
 sculta-lang = { path = "../sculta-lang" }

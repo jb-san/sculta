@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::export::{
-    export_mesh_bytes_with_unit, export_mesh_with_unit, write_named_glb_bytes,
+    export_mesh_bytes_with_unit, write_named_glb_bytes,
     write_scene_glb_bytes_with_options,
 };
 use crate::instancing::{GlbSceneOptions, SceneExportNode, Trs};
@@ -327,7 +327,7 @@ pub fn export_mesh_with_options_named(
         }
         #[cfg(not(target_arch = "wasm32"))]
         "blend" => crate::export::write_blend_from_glb_bytes(&write_glb_bytes_opts_named(mesh, opts, name)?, path),
-        _ => export_mesh_with_unit(mesh, path, opts.unit),
+        _ => crate::export::export_mesh_with_name(mesh, path, opts.unit, name),
     }
 }
 

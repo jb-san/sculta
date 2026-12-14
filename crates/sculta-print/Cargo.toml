@@ -10,6 +10,9 @@ description = "Opt-in 3D printing DFM audit, orientation, heatmap, and slicer-re
 name = "sculta-print"
 path = "src/main.rs"
 
+[features]
+usd = ["sculta-core/usd", "sculta-lang/usd"]
+
 [dependencies]
 sculta-core = { path = "../sculta-core" }
 sculta-lang = { path = "../sculta-lang" }

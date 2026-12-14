@@ -1,4 +1,4 @@
-//! Pure-Rust, zero-external-crate 3D asset importers (`.glb`, `.obj`, `.stl`).
+//! Pure-Rust 3D asset importers for GLB, OBJ, STL and USD.
 //! Designed for fast, deterministic headless server item processing & CAD round-tripping.
 
 use crate::math::{Aabb, Vec3};
@@ -9,8 +9,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
-const MAX_IMPORT_BYTES: usize = 32 * 1024 * 1024;
-const MAX_IMPORT_FACES: usize = 200_000;
+pub(crate) const MAX_IMPORT_BYTES: usize = 32 * 1024 * 1024;
+pub(crate) const MAX_IMPORT_FACES: usize = 200_000;
 
 fn ensure_outward_winding_if_closed(mesh: &mut PolyMesh) {
     let inv = crate::invariants::MeshInvariants::compute(mesh);
@@ -1190,6 +1190,8 @@ pub(crate) fn read_glb_geometry(
                         double_sided,
                         base_color_tex,
                         emissive_tex,
+                        #[cfg(feature = "usd")]
+                        usd_maps: Default::default(),
                     });
                     mat_map.insert(mi, (slot, uv_xf));
                     Some((slot, uv_xf))
@@ -1407,14 +1409,51 @@ pub(crate) fn step_import_hint(ext: &str) -> Option<String> {
     ))
 }
 
-/// Import mesh bytes by format extension (`glb`, `obj`, `stl`) with optional `yup` override for `.glb`.
+/// Recognizes USD file extensions independently of whether the optional codecs were built.
+pub fn is_usd_extension(ext: &str) -> bool {
+    ["usd", "usda", "usdc", "usdz"]
+        .iter()
+        .any(|e| ext.trim_start_matches('.').eq_ignore_ascii_case(e))
+}
+
+#[cfg(not(feature = "usd"))]
+pub(crate) const USD_HINT: &str = "Build Sculta with --features usd to enable USD interchange.";
+
+/// GLB and USD decode into metres. OBJ and STL retain their raw coordinates.
+pub fn imports_in_meters(ext: &str) -> bool {
+    #[cfg(feature = "usd")]
+    if crate::usd::is_usd(ext) {
+        return true;
+    }
+    ext.trim_start_matches('.').eq_ignore_ascii_case("glb")
+}
+
+#[cfg(feature = "usd")]
+fn merge_parts(parts: Vec<(String, String, PolyMesh)>) -> Result<PolyMesh, String> {
+    let mut meshes = parts.into_iter().map(|(_, _, mesh)| mesh);
+    let mut out = meshes.next().ok_or("no USD geometry")?;
+    for mesh in meshes {
+        out.append_mesh(&mesh);
+    }
+    Ok(out)
+}
+
+/// Import mesh bytes with optional up-axis override for GLB and USD.
 pub fn import_mesh_bytes_with_opts(bytes: &[u8], ext: &str, yup: Option<bool>) -> Result<PolyMesh, String> {
     match ext.trim_start_matches('.').to_lowercase().as_str() {
+        #[cfg(feature = "usd")]
+        fmt if crate::usd::is_usd(fmt) => merge_parts(crate::usd::read_usd_parts(bytes, yup)?),
         "glb" => read_glb_bytes_with_opts(bytes, yup),
         "obj" => read_obj_bytes(bytes),
         "stl" => read_stl_bytes(bytes),
         other => {
             let mut error = format!("unsupported import extension '.{other}' (supported: .glb, .obj, .stl)");
+            #[cfg(not(feature = "usd"))]
+            if is_usd_extension(other) {
+                error.push_str(&format!(". {USD_HINT}"));
+            }
+            #[cfg(feature = "usd")]
+            error.push_str(" (also .usd, .usda, .usdc, .usdz)");
             if other == "3mf" {
                 error.push_str(". 3MF is export-only. To reload at the same scale, export .glb from the original model and use the same scene unit.");
             } else if let Some(hint) = step_import_hint(other) {
@@ -1425,22 +1464,30 @@ pub fn import_mesh_bytes_with_opts(bytes: &[u8], ext: &str, yup: Option<bool>) -
     }
 }
 
-/// Import mesh bytes by format extension (`glb`, `obj`, `stl`).
+/// Import GLB, OBJ, STL or optional USD bytes by extension.
 pub fn import_mesh_bytes(bytes: &[u8], ext: &str) -> Result<PolyMesh, String> {
     import_mesh_bytes_with_opts(bytes, ext, None)
 }
 
-/// Import mesh file from disk by extension (`.glb`, `.obj`, `.stl`) with optional `yup` override for `.glb`.
+/// Import a mesh file with an optional up-axis override for GLB and USD.
 pub fn import_mesh_with_opts(path: &Path, yup: Option<bool>) -> Result<PolyMesh, String> {
     let ext = path
         .extension()
         .and_then(|s| s.to_str())
         .unwrap_or("");
+    #[cfg(not(feature = "usd"))]
+    if is_usd_extension(ext) {
+        return Err(USD_HINT.into());
+    }
+    #[cfg(feature = "usd")]
+    if is_usd_extension(ext) {
+        return merge_parts(crate::usd::read_usd_parts_file(path, yup)?);
+    }
     let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
     import_mesh_bytes_with_opts(&bytes, ext, yup)
 }
 
-/// Import mesh file from disk by extension (`.glb`, `.obj`, `.stl`).
+/// Import a GLB, OBJ, STL or optional USD file by extension.
 pub fn import_mesh(path: &Path) -> Result<PolyMesh, String> {
     import_mesh_with_opts(path, None)
 }

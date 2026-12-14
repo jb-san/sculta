@@ -20,7 +20,8 @@ export type WasmSource =
 
 export type ScultaDialect = "pipe" | "sculta-pipe" | "a" | "default" | "compact" | "dsl" | "sculta-dsl" | "b";
 export type ScultaUnit = "m" | "cm" | "mm" | "um" | "in" | "ft";
-export type ScultaExportFormat = "glb" | "step" | "stp" | "3mf" | "stl" | "obj" | "svg" | "png";
+/** USD formats require a WASM module built with the optional usd feature. */
+export type ScultaExportFormat = "usd" | "usda" | "usdc" | "usdz" | "glb" | "step" | "stp" | "3mf" | "stl" | "obj" | "svg" | "png";
 export type ScultaView = "quad" | "front" | "back" | "right" | "left" | "top" | "iso";
 export type ScultaRenderView = ScultaView;
 
@@ -205,7 +206,7 @@ export class ScultaSession {
   /** Export a part to `.glb`, `.step`, `.3mf`, `.stl`, `.obj`, `.svg`, or `.png` bytes. */
   exportBytes(format: ScultaExportFormat, opts?: { part?: string; size?: number; view?: ScultaRenderView | string }): Uint8Array;
   /** Export all named scene parts as bytes (`.glb` default; also `.obj`, `.3mf`, `.stl`, `.step`, `.svg`, `.png`). */
-  exportSceneBytes(format?: ScultaExportFormat): Uint8Array;
+  exportSceneBytes(format?: ScultaExportFormat | "assembly.usdz"): Uint8Array;
   /** Render a studio PNG preview (`quad|front|back|right|left|top|iso`) of all named scene parts combined. */
   exportScenePngBytes(size?: number, view?: ScultaView | string): Uint8Array;
   /** Render a named view (`quad|front|back|right|left|top|iso`) PNG for a part or the full scene. */

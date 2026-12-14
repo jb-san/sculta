@@ -5,7 +5,15 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+# The USD codecs require Rust 1.96 and stay out of the compact default build.
+usd = ["dep:openusd", "dep:openusd-schemas", "dep:imagesize", "dep:sha2"]
+
 [dependencies]
+imagesize = { version = "0.15", default-features = false, features = ["png", "jpeg"], optional = true }
+sha2 = { version = "0.10", optional = true }
+openusd = { version = "0.9", optional = true }
+openusd-schemas = { version = "0.9", features = ["shade"], optional = true }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"

@@ -39,7 +39,10 @@ fn command_usage(cmd: &str) -> Option<String> {
         "draw" => format!(
             "{SCRIPT_OPTIONS} (--out|-o|--draw) SVG [--render PNG] {PREVIEW_OPTIONS} [file|-]"
         ),
-        "inspect" => "[--unit|-u m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>".into(),
+        "inspect" => {
+            let usd = if cfg!(feature = "usd") { "|usd|usda|usdc|usdz" } else { "" };
+            format!("[--unit|-u m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl{usd})>")
+        }
         "spec" => "[--dialect|-d pipe|compact] [--topic|-t TOPIC | TOPIC] [--gbnf]".into(),
         "version" => return Some("sculta version | sculta --version | sculta -V".into()),
         _ => return None,
@@ -48,6 +51,11 @@ fn command_usage(cmd: &str) -> Option<String> {
 }
 
 fn print_help() {
+    let usd = if cfg!(feature = "usd") {
+        "--scene --out NAME.assembly.usda  Write an editable USD root + reusable USDC parts (.assembly.usdz bundles them)\n"
+    } else {
+        ""
+    };
     let general_gap = LintOptions::for_profile(LintProfile::General).grazing_ratio;
     let mechanical_gap = LintOptions::for_profile(LintProfile::Mechanical).grazing_ratio;
     let usage = ["eval", "lint", "render", "draw", "inspect", "spec", "version"]
@@ -62,7 +70,7 @@ fn print_help() {
            --scene               Export/render/draw ALL named parts together\n\
                                  (default without --scene exports ONLY the last-modified part)\n\
            --out, -o FILE        Write a mesh or PNG. Repeat or separate paths with commas for eval and lint.\n\
-           --render PNG          Render studio preview PNG (combine with --scene for full assembly)\n\
+         {usd}  --render PNG          Render studio preview PNG (combine with --scene for full assembly)\n\
            --view VIEW           Preview angle: quad|front|back|right|left|top|iso (default: quad)\n\
            --size PX             Preview PNG size in pixels (default: 512)\n\
            --camera FILE         Render one JSON camera frame (eye, target, up, width, height,\n\
@@ -255,20 +263,20 @@ fn main() {
                 }
             }
             let Some(path_str) = mesh_file else {
-                eprintln!("ERR: `sculta inspect` requires a mesh file (.glb, .obj, or .stl)");
+                eprintln!("ERR: `sculta inspect` requires a mesh file (.glb, .obj, or .stl, plus USD with --features usd)");
                 process::exit(2);
             };
             let path = PathBuf::from(&path_str);
             let t0 = std::time::Instant::now();
             let mut scene = Scene::new();
             scene.unit = unit;
-            // A GLB with several nodes is welded node by node, as `eval --scene` wrote it, so two
-            // parts that touch do not share a vertex and each node is checked on its own.
-            let is_glb = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("glb"));
-            let loaded = match is_glb.then(|| scene.load_glb_parts(&path_str, yup)) {
+            // Inspect separate scene nodes independently, even where parts touch.
+            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
+            let multi = ext.eq_ignore_ascii_case("glb") || sculta_core::import::is_usd_extension(ext);
+            let loaded = match multi.then(|| scene.load_scene_parts(&path_str, yup)) {
                 Some(Ok(parts)) => {
                     let mut parts = parts.into_iter();
-                    let (name, mut mesh) = parts.next().expect("successful GLB import has a mesh");
+                    let (name, mut mesh) = parts.next().expect("successful scene import has a mesh");
                     let mut invs = Vec::new();
                     if !parts.as_slice().is_empty() {
                         invs.push((name, MeshInvariants::compute(&mesh)));
@@ -279,6 +287,7 @@ fn main() {
                     }
                     Ok((mesh, invs))
                 }
+                Some(Err(e)) if sculta_core::import::is_usd_extension(ext) => Err(e),
                 // Helper-only GLBs have no visual nodes. Keep the original mesh import for them.
                 _ => scene.load_asset_mesh_with_opts(&path_str, yup).map(|mesh| (mesh, Vec::new())),
             };

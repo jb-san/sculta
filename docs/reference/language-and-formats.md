@@ -170,6 +170,7 @@ Import and export support are tracked separately below for core Sculta (`sculta`
 | Format | Extension | Import (core) | Export (core) | Unit handling | Axis / notes |
 | --- | --- | --- | --- | --- | --- |
 | Binary glTF 2.0 | `.glb` | Yes (`load()`, `inspect`) | Yes (`--out`, `--scene`) | Scaled to meters (`meters_per_unit()`) on export; converted back to scene unit on import | Y-up ↔ Z-up conversion, PBR material factors, optional `TEXCOORD_0` UVs generated via `unwrap()`; supports multi-node `--scene` / `scene: true`. See the round-trip matrix below. |
+| [USD](#usd-interchange) | `.usd`, `.usda`, `.usdc`, `.usdz` | With `usd` feature | With `usd` feature | `metersPerUnit` | Static polygon meshes, groups, UVs and Preview Surface materials. |
 | Wavefront OBJ | `.obj` | Yes (`load()`, `inspect`) | Yes (`--out`, `--scene`) | Raw model units (format has no unit field) | Polygons/triangles (`v`, `f` geometry only on import); supports multi-object `o <name>` `--scene` / `scene: true`. |
 | Binary / ASCII STL | `.stl` | Yes (`load()`, `inspect`) | Yes (binary `.stl`) | Raw model units (format has no unit field) | Triangulated mesh; supports combined `--scene` / `scene: true`. |
 | STEP AP214 | `.step`, `.stp` | No in core (opt-in `sculta-cad` crate) | Yes (`--out`, `--scene`) | Declares model unit in header | Lifts analytic B-Rep surfaces (`PLANE`, `CYLINDRICAL_SURFACE`, `CONICAL_SURFACE`, `SPHERICAL_SURFACE`, `TOROIDAL_SURFACE`) with exact analytic edges on tagged primitives/booleans, and falls back to watertight planar facets (`PLANE` faces) on untagged, imported, or deformed meshes; supports multi-solid `--scene` / `scene: true`. |
@@ -178,6 +179,82 @@ Import and export support are tracked separately below for core Sculta (`sculta`
 | SVG blueprint | `.svg` | No | Yes (`--draw`, `sculta draw`) | Dimensioned in model units | 3-view orthographic engineering drawing; supports `--scene` / `scene: true`. |
 | Blender scene | `.blend` | No | Yes (CLI & MCP via local Blender bridge) | Scaled to meters via `.glb` bridge | Export-only: invokes a local Blender executable (`BLENDER_BIN` or `blender` on `PATH`) to import Sculta's `.glb` and save `.blend`; Sculta does not read existing `.blend` files. |
 | Autodesk FBX | `.fbx` | No | No | — | Not supported directly; convert to or from `.glb` in Blender or your DCC tool. |
+
+### USD interchange
+
+Enable the optional `usd` Cargo feature with Rust 1.96 or newer. It uses the pure-Rust `openusd` and `openusd-schemas` crates. The compact default binaries and bundled npm module omit these codecs.
+
+#### Reusable parts and layouts
+
+The [grocery fixture example](../../examples/grocery-fixture/README.md) builds a four-shelf assembly and a second layout with a different shelf count, spacing and depth. Use `--scene` in the CLI or `scene: true` in MCP and select an output name.
+
+| Output | Contents |
+| --- | --- |
+| `fixture.assembly.usda` | Editable text layout with relative references to standalone binary components in `parts/`. Each component carries its own geometry, material bindings and optional references to `parts/textures/`. |
+| `fixture.assembly.usdc` or `fixture.assembly.usd` | Same structure with a binary layout. |
+| `fixture.assembly.usdz` | One package containing the binary layout, referenced parts and textures. |
+| `fixture.usda`, `fixture.usdc` or `fixture.usd` | A single layer with baked placements. Images are copied alongside it in `textures/`. |
+| `fixture.usdz` | One binary layer with baked placements and all images inside the package. |
+
+```bash
+cargo build --locked --release --features usd
+target/release/sculta eval --strict --scene --out kit/fixture.assembly.usda <<'EOF'
+units("mm")
+back = box(1000,20,1800,at=(0,10,900))
+skirt = box(1000,20,120,at=(0,-390,60))
+_shelf = box(1000,400,20,at=(0,-200,0)) | mat("Steel",metallic=0.8)
+inst(_shelf,name="shelf",group="Shelves",at=[(0,0,350+i*350) for i in range(4)])
+EOF
+```
+
+Keep distinct parts as named meshes. A temporary prototype such as `_shelf` plus `inst()` shares one component file among individually addressable placements. Instances preserve the prototype origin and author translation, orientation and scale. Ordinary parts use the bounding-box centre unless a part pivot or scene base pivot is set. Use `| pivot("origin")` to retain world coordinates in a part. Each part layer has a default mesh prim named `/Part`. Groups become nested Xforms. Dependencies have content hashes in their names. Re-exporting replaces the root and leaves existing component versions available to other layouts.
+
+#### Images and materials
+
+```text
+back = box(1,0.02,2) | mat("Oak",texture="oak.jpg",roughness_map="rough.png",normal_map="normal.png")
+sign = box(0.9,0.01,0.25) | mat("Sign",texture="poster.png",projection="front",unlit=true,filter="nearest")
+```
+
+- Supply a PNG or JPEG path relative to the working directory or an uploaded asset key. Each image is limited to 8 MiB and 64 megapixels. Image files travel with the asset, with duplicates stored once. A reference image can supply artwork or guide an agent writing the geometry. Sculta does not infer a 3D model from a photograph.
+- `texture` drives diffuse color with an optional `color` tint. `emissive_texture` drives emission. `unlit=true` routes `texture` to emission with black diffuse, following Scene Lab's unlit convention. Use `emissive_strength` for intensity. Color images default to `color_space="sRGB"`. Other options are `"raw"` and `"auto"`.
+- `metallic_map`, `roughness_map`, `occlusion_map` and `opacity_map` use the red channel. `normal_map` remaps RGB from [0,1] to [-1,1]. Data maps use raw samples. A connected input takes precedence over its scalar constant. Rust callers can set the channel, scale and bias via `usd::TextureMap`.
+- `projection="auto"` preserves existing UVs and box-projects missing ones. Use `"uv"` to require existing UVs, `"box"` to regenerate them, or `"front"`, `"back"`, `"top"`, `"bottom"`, `"left"`, `"right"` for planar projection. Apply `faces="front"` to limit a material to one face set. Use `uv_region=[(0,0.25),(1,0.5)]` to sample a strip of the image after projection. Coordinates start at the lower left. Reverse either pair of bounds to mirror that axis. The default sampler uses `wrap="clamp"` and `filter="linear"`. Other wrap modes include repeat, mirror and black. The nearest/linear filter hint uses Scene Lab's `scenelab:filter` attribute.
+- USD uses `UsdPreviewSurface` with direct `UsdUVTexture` inputs and a `UsdPrimvarReader_float2` reading `st`. Image connections, sampler settings, scale and bias on this graph survive import. Arbitrary shader networks and UV transforms are unsupported.
+
+#### Reading and editing
+
+```bash
+cargo build --locked --release --features usd
+target/release/sculta eval --scene --out kit.usdz <<'EOF'
+units("mm")
+plate = box(40, 30, 5)
+pin = cyl(1, 10, at=(30,0,0))
+EOF
+
+target/release/sculta inspect --unit mm kit.usdz
+target/release/sculta eval --scene --out edited.usda <<'EOF'
+units("mm")
+load_scene("kit.usdz")
+plate = plate | cut(cyl(2, 8))
+EOF
+```
+
+- `load_scene` imports each visible supported prim as an editable part. Ancestor names become slash-separated groups. Repeated leaf names get numeric suffixes. `load` combines the parts into one mesh. Use `load_solid` for a boolean union of closed solids. Strict mode rejects open surfaces. Use `--no-strict` to work with those assets.
+- Import evaluates the composed stage at default time, bakes world transforms, handles mirrored and left-handed winding, and converts Y-up or Z-up coordinates to Sculta Z-up. USD defaults to Y-up and centimetres. The optional `yup` argument overrides the stage axis. `frames=true` is GLB-only.
+- Supported geometry includes polygonal `Mesh` control cages and tessellated `Cube`, `Sphere`, `Cylinder` and `Cone` prims. Sculta reads indexed or unindexed UVs (`primvars:st`), display colors and opacity, and UsdPreviewSurface constants and maps including face material subsets. Export writes polygons with subdivision disabled, face-varying primvars and linear shader colors.
+- Each export creates a new Z-up stage with `/World` as its default prim and the model unit declared. `--scene` or MCP `scene: true` exports each placed part and instance as a separate mesh. Names are converted to valid USD identifiers. `.usda` writes text, `.usdc` and `.usd` write binary crates, and `.usdz` packages a binary root layer. Import accepts text and binary `.usd` files.
+- This is a static geometry workflow. Animation, authored transform stacks, the original composition arcs and instancing relationships, subdivision evaluation, point instancers, cameras, lights, transmission and arbitrary shader graphs are outside the round trip. Keep the original stage for those features.
+- Native layer dependencies must resolve within the root layer’s directory. Byte imports, including server and WASM uploads, can resolve layers inside a USDZ package and never search the host filesystem. Imports have budgets of 32 MiB of source data, 200,000 faces, 600,000 vertices, 1,200,000 face corners and 16,384 stage visits.
+
+In Rust, enable `features = ["usd"]` on `sculta-core`. Use `Scene::export_usd_asset("usda", true)` to build an assembly in memory. Inspect `layer()` and `files()` or call `write_to(path)`. Use `Scene::export_scene_path` for automatic filename dispatch. Byte-only exports with textures require `usdz` or, for a referenced scene, `assembly.usdz`. Use `Scene::import_scene` and `Scene::export_scene_bytes` for scenes, or `import::import_mesh_bytes` and `export::export_mesh_bytes_with_unit` for a single mesh. Raw imports return metres. Scene imports convert to `Scene::unit`. Use `Scene::insert_asset` with a filename extension for in-memory inputs.
+
+For a standalone WASM module, install the `wasm32-unknown-unknown` target and run the following from the repository root. Supply the resulting module to `loadSculta` as in [the WASM interchange test](../../tests/usd_wasm.mjs).
+
+```bash
+cargo build --locked --profile wasm-release --target wasm32-unknown-unknown -p sculta-wasm --features usd
+node tests/usd_wasm.mjs
+```
 
 ### What survives a `.glb` import → export round trip
 

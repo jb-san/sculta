@@ -85,6 +85,14 @@ pub fn load_cad_path_with_roots(path: &Path, roots: &[PathBuf]) -> Result<Loaded
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
+    #[cfg(feature = "usd")]
+    if sculta_core::usd::is_usd(&ext) {
+        let mut scene = Scene::new();
+        scene.strict_manifold = false;
+        scene.set_fs_import_roots(roots.to_vec());
+        scene.import_scene(&path.to_string_lossy(), None)?;
+        return Ok(LoadedCadInput::Scene(scene));
+    }
     let bytes = std::fs::read(path)?;
     load_cad_bytes_with_roots(&bytes, &ext, roots)
 }
@@ -106,6 +114,14 @@ pub fn load_cad_bytes_with_roots(
                 .map_err(|e| CadError::StepParse(format!("non-UTF8 STEP file: {e}")))?;
             let imported = import_step_bytes(text.as_bytes())?;
             Ok(LoadedCadInput::Scene(imported.scene))
+        }
+        #[cfg(feature = "usd")]
+        fmt if sculta_core::usd::is_usd(fmt) => {
+            let mut scene = Scene::new();
+            scene.strict_manifold = false;
+            scene.insert_asset("input.usd", bytes.to_vec());
+            scene.import_scene("input.usd", None)?;
+            Ok(LoadedCadInput::Scene(scene))
         }
         "glb" | "obj" | "stl" => {
             let mesh = import_mesh_bytes(bytes, ext).map_err(CadError::InvalidGeometry)?;
@@ -185,6 +201,8 @@ pub fn export_scene_to_path(
             scene.export_blueprint_svg_scene(out)?;
             Ok(std::fs::metadata(out)?.len() as usize)
         }
+        #[cfg(feature = "usd")]
+        fmt if sculta_core::usd::is_usd(fmt) => Ok(scene.export_scene_path(out)?),
         "glb" | "step" | "stp" | "3mf" | "stl" | "obj" => Ok(scene.export_scene_path(out)?),
         other => Err(CadError::Export(format!(
             "unsupported export extension '.{other}' (supported: .glb, .step, .stp, .3mf, .stl, .obj, .svg, .png)"

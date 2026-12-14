@@ -1,0 +1,25 @@
+# Single-sided gondola, millimetres. The aisle is on the -Y side.
+units("mm")
+bay = 1200
+height = 2000
+levels = 4
+pitch = 350
+def enamel(m) = m | mat("Ivory powder coat", color=(0.91,0.90,0.84), metallic=0.25, roughness=0.38)
+def graphite(m) = m | mat("Graphite steel", color=(0.20,0.25,0.27), metallic=0.65, roughness=0.32)
+
+back = enamel(box(bay-80,20,height-140,at=(0,260,(height+140)/2))) | group("Frame")
+# Slotted uprights, with one mounting slot per 50 mm.
+_post = box(40,60,height) | cut(box(10,70,25),at=[(0,0,150+i*50-height/2) for i in range(floor((height-150)/50))])
+_post = graphite(_post)
+inst(_post, name="upright", at=[(-bay/2+20,250,height/2),(bay/2-20,250,height/2)], group="Frame")
+
+skirt = graphite(box(bay,24,110,at=(0,-248,55))) | group("Base")
+_foot = graphite(box(40,456,110))
+inst(_foot, name="foot", at=[(-bay/2+20,-8,55),(bay/2-20,-8,55)], group="Base")
+deck = enamel(box(bay,500,30,at=(0,-30,125))) | group("Base")
+
+# Local origin is the centre of the rear edge. Keep it when swapping depths.
+# Folded sheet with a 24 mm fascia and a return underneath.
+def folded(d) = extrude2d([(0,12),(-d,12),(-d,-12),(-d+16,-12),(-d+16,-9),(-d+3,-9),(-d+3,9),(0,9)],-bay/2+40,bay/2-40) | rot(90,0,90)
+_shelf = enamel(folded(450))
+inst(_shelf, name="shelf", at=[(0,250,490+i*pitch) for i in range(levels)], group="Shelves")

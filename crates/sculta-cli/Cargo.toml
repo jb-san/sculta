@@ -9,6 +9,9 @@ license.workspace = true
 name = "sculta"
 path = "src/main.rs"
 
+[features]
+usd = ["sculta-core/usd", "sculta-lang/usd"]
+
 [dependencies]
 sculta-core = { path = "../sculta-core" }
 sculta-lang = { path = "../sculta-lang" }

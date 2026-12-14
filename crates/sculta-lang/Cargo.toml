@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+usd = ["sculta-core/usd"]
+
 [dependencies]
 sculta-core = { path = "../sculta-core" }
 

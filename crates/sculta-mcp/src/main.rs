@@ -138,7 +138,11 @@ fn tools_schema() -> Value {
         },
         {
             "name": "export",
-            "description": "Export .glb/.step/.3mf/.stl/.obj/.svg/.blend/.png (PNGs return inline).",
+            "description": if cfg!(feature = "usd") {
+                "Export .glb/.usd/.usda/.usdc/.usdz/.step/.3mf/.stl/.obj/.svg/.blend/.png (PNGs inline). Use scene:true with name.assembly.usda to reference reusable parts, or name.assembly.usdz to bundle them."
+            } else {
+                "Export .glb/.step/.3mf/.stl/.obj/.svg/.blend/.png (PNGs return inline)."
+            },
             "inputSchema": {
                 "type": "object",
                 "properties": {

@@ -10,6 +10,9 @@ description = "Zero-dependency headless multi-threaded HTTP microservice for Scu
 name = "sculta-server"
 path = "src/main.rs"
 
+[features]
+usd = ["sculta-core/usd", "sculta-lang/usd"]
+
 [dependencies]
 sculta-core = { path = "../sculta-core" }
 sculta-lang = { path = "../sculta-lang" }

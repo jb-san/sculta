@@ -209,6 +209,9 @@ impl HttpResponse {
 fn content_type_for(fmt: &str) -> &'static str {
     match fmt {
         "glb" => "model/gltf-binary",
+        "usdz" => "model/vnd.usdz+zip",
+        "usda" => "text/plain; charset=utf-8",
+        "usd" | "usdc" => "application/octet-stream",
         "obj" => "text/plain; charset=utf-8",
         "stl" => "model/stl",
         "3mf" => "model/3mf",
@@ -321,6 +324,11 @@ fn handle_eval(body: &[u8]) -> HttpResponse {
         "png" => sculta_core::render::render_quad_png_bytes(&mesh, size),
         "svg" => sculta_core::render::render_blueprint_svg_string_with_unit(&mesh, part.unwrap_or("SCULTA PART"), scene.unit)
             .map(|s| s.into_bytes()),
+        #[cfg(feature = "usd")]
+        fmt if sculta_core::usd::is_usd(fmt) => {
+            let name = part.or_else(|| scene.last_part_name()).unwrap_or("sculta_mesh");
+            sculta_core::usd::write_usd_bytes(&mesh, name, fmt, scene.unit)
+        }
         other => scene.export_mesh_bytes(&mesh, other),
     };
     match out_bytes {
@@ -379,7 +387,7 @@ fn handle_process(body: &[u8]) -> HttpResponse {
     // convert them to the requested unit like `load()` does. `.obj`/`.stl` carry no
     // unit and are read as model units, matching their export.
     let k = out_unit.meters_per_unit();
-    if in_fmt.trim_start_matches('.').eq_ignore_ascii_case("glb") && k != 1.0 {
+    if sculta_core::import::imports_in_meters(in_fmt) && k != 1.0 {
         mesh.scale(sculta_core::math::Vec3::new(1.0 / k, 1.0 / k, 1.0 / k));
     }
 

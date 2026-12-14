@@ -548,6 +548,11 @@ pub unsafe extern "C" fn sculta_session_export(
                 sculta_core::render::render_blueprint_svg_string_with_unit(&mesh, title, scene.unit)
                     .map(|svg| svg.into_bytes())
             }
+            #[cfg(feature = "usd")]
+            fmt if sculta_core::usd::is_usd(fmt) => {
+                let name = part_opt.as_deref().or_else(|| scene.last_part_name()).unwrap_or("sculta_mesh");
+                sculta_core::usd::write_usd_bytes(&mesh, name, fmt, scene.unit)
+            }
             other => scene.export_mesh_bytes(&mesh, other),
         };
         match bytes_res {

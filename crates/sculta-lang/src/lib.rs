@@ -198,6 +198,9 @@ pub fn op_usage_hint(name: &str) -> Option<&'static str> {
         "decimate" | "lod" => Some("decimate(ratio=0.5, faces=)"),
         "remesh" => Some("remesh(voxel_size=0.0)"),
         "bisect" => Some("bisect(normal=(0,0,1), offset=0.0, clear_inner=false)"),
+        #[cfg(feature = "usd")]
+        "load_scene" => Some("load_scene(\"path.glb|usd|usda|usdc|usdz\", yup=)"),
+        #[cfg(not(feature = "usd"))]
         "load_scene" => Some("load_scene(\"path.glb\", yup=, frames=)"),
         "load_solid" => Some("load_solid(\"path.glb\", yup=)"),
         "load" | "import" => Some("load(\"path.glb|obj|stl\", yup=)"),
@@ -205,6 +208,19 @@ pub fn op_usage_hint(name: &str) -> Option<&'static str> {
         "inst" | "instance" => Some("inst(proto, at=[(x,y,z),...], rot=[(rx,ry,rz),...], scale=, group=, name=)"),
         _ => None,
     }
+}
+
+#[cfg(feature = "usd")]
+macro_rules! usd_scene_help {
+    () => {
+        r#"
+- USD: use scene=true and "fixture.assembly.usda" for a root with relative USDC part references or "fixture.assembly.usdz" for one file. Use inst() for repeated parts. Plain .usd/.usda/.usdc/.usdz bake placements. load_scene("fixture.assembly.usda") makes each visible mesh editable.
+- | mat("Sign",texture="art.png",projection="front",unlit=true) accepts PNG/JPEG, projection auto|uv|box|front|back|left|right|top|bottom, wrap clamp|repeat|mirror, filter linear|nearest, emissive_texture=, normal_map=, roughness_map=, metallic_map=, opacity_map=, occlusion_map=."#
+    };
+}
+#[cfg(not(feature = "usd"))]
+macro_rules! usd_scene_help {
+    () => { "" };
 }
 
 /// Progressive on-demand domain specs (loaded only when requested).
@@ -240,7 +256,7 @@ pub fn spec_topic(topic: &str) -> Result<&'static str, String> {
              - `load(\"path.glb|obj|stl\")` — import external 3D asset (or uploaded key in sculta-server)\n\
              - `features(part)` — compile & cache compact CAD facts (planes, bores/bosses, symmetry, wall thickness)"
         ),
-        "scene" => Ok(
+        "scene" => Ok(concat!(
             "Sculta-Pipe // Multi-Object Scene Graph, Hierarchy & Instancing:\n\
              - `part = expr | group(\"pavilion/drum\")` or `group(\"pavilion/drum\", [\"a\", \"b\"])` — build nested glTF parents. Both forms accept pivot=\"origin\" (default), \"base\", \"center\" or (x,y,z) in world units. Bounds include all descendants.\n\
              - `inst(proto, at=[(x,y,z),...], rot=[(rx,ry,rz),...], scale=..., group=\"pavilion/grille\", name=\"bar\")` — spawn lightweight instances sharing 1 `Arc<PolyMesh>` prototype (O(1) RAM, 1-line observe summary, shared glTF mesh).\n\
@@ -249,8 +265,8 @@ pub fn spec_topic(topic: &str) -> Result<&'static str, String> {
              - Automatic O(V) GLB deduplication also collapses identical/translated/rotated/scaled parts into 1 shared glTF mesh automatically.\n\
              - Engine-ready GLB nodes: bare `pivot(\"base\"|\"center\"|\"origin\")` sets every part's origin (geometry is stored relative to it; world placement unchanged); per part `| pivot(\"base\")` or a hinge point `| pivot((x,y,z))` (set last). A scene that uses part pivots keeps one mesh per part (no deduplication).\n\
              - Pass `scene: true` to MCP `export` (or `--scene` in `sculta eval` / `sculta render` / `sculta draw`) to export ALL named parts & instances together (`.glb`/`.blend` hierarchy, `.obj` `o <name>` groups, multi-`<object>` `.3mf`, multi-solid `.step`, combined `.stl`, and full-scene `.png`/`.svg` previews). Without `--scene`, only the last-modified part exports.\n\
-             - Prefix temporary/helper meshes with `_` (e.g. `_bar = ...`) so they stay local and do not appear in `scene.parts` or `scene: true` exports; remove an existing named part or instance set with `del(\"name\")`."
-        ),
+             - Prefix temporary/helper meshes with `_` (e.g. `_bar = ...`) so they stay local and do not appear in `scene.parts` or `scene: true` exports; remove an existing named part or instance set with `del(\"name\")`.", usd_scene_help!()
+        )),
         other => Err(format!("unknown spec topic '{other}' (valid: deform, curves, uv, remesh, scene)")),
     }
 }

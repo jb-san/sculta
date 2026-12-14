@@ -995,6 +995,32 @@ fn allowed_pipe_kwargs(op_name: &str) -> Option<&'static [&'static str]> {
         "align" => &["axis", "mode", "val", "to"],
         "on" | "place_on" => &["base", "gap"],
         "mat" | "material" => &[
+            #[cfg(feature = "usd")]
+            "texture",
+            #[cfg(feature = "usd")]
+            "emissive_texture",
+            #[cfg(feature = "usd")]
+            "normal_map",
+            #[cfg(feature = "usd")]
+            "roughness_map",
+            #[cfg(feature = "usd")]
+            "metallic_map",
+            #[cfg(feature = "usd")]
+            "opacity_map",
+            #[cfg(feature = "usd")]
+            "occlusion_map",
+            #[cfg(feature = "usd")]
+            "unlit",
+            #[cfg(feature = "usd")]
+            "projection",
+            #[cfg(feature = "usd")]
+            "uv_region",
+            #[cfg(feature = "usd")]
+            "wrap",
+            #[cfg(feature = "usd")]
+            "filter",
+            #[cfg(feature = "usd")]
+            "color_space",
             "name",
             "color",
             "metallic",
@@ -3134,7 +3160,7 @@ impl<'a> Parser<'a> {
                 let path = kw
                     .get("path")
                     .or_else(|| pos.first())
-                    .ok_or_else(|| format!("{ctx}: missing GLB path or asset"))?
+                    .ok_or_else(|| format!("{ctx}: missing scene path or asset"))?
                     .as_str(&ctx)?;
                 let yup = kw
                     .get("yup")
@@ -3143,7 +3169,7 @@ impl<'a> Parser<'a> {
                     .transpose()?;
                 let mut warnings = sculta_core::import::GlbImportWarnings::default();
                 if name == "load_solid" {
-                    let parts = self.scene.load_glb_parts_with_warnings(path, yup, &mut warnings)
+                    let parts = self.scene.load_scene_parts_with_warnings(path, yup, &mut warnings)
                         .map_err(|e| format!("{ctx}: {e}"))?;
                     let mesh = sculta_core::import::union_glb_parts(parts)
                         .map_err(|e| format!("{ctx}: {e}"))?;
@@ -3153,7 +3179,7 @@ impl<'a> Parser<'a> {
                     mesh
                 } else {
                     let frames = kw.get("frames").map(|v| v.as_bool(&ctx)).transpose()?.unwrap_or(false);
-                    let names = self.scene.import_glb_scene_with_warnings(path, yup, frames, &mut warnings)
+                    let names = self.scene.import_scene_with_warnings(path, yup, frames, &mut warnings)
                         .map_err(|err| self.map_scene_err(&ctx, err))?;
                     if let Some(w) = warnings.message() {
                         self.scene.push_warning(format!("{ctx}: {w}"));
@@ -3837,6 +3863,11 @@ impl<'a> Parser<'a> {
                             other_owner: None,
                         });
                 }
+                #[cfg(feature = "usd")]
+                let mat = texture_material(
+                    self.scene, &mut mesh, mat, &kw, tag_filter,
+                    kw.contains_key("color") || pos.len() > 1, &ctx,
+                )?;
                 mesh.assign_material(mat, tag_filter);
                 Ok(mesh)
             }
@@ -4440,4 +4471,110 @@ pub(crate) fn eval_pipe_inner(scene: &mut Scene, src: &str) -> Result<(), crate:
             .take()
             .unwrap_or(crate::LangError::Message(msg))
     })
+}
+
+#[cfg(feature = "usd")]
+fn texture_material(
+    scene: &Scene,
+    mesh: &mut PolyMesh,
+    mut mat: sculta_core::Material,
+    kw: &HashMap<String, Val>,
+    filter: Option<&str>,
+    tinted: bool,
+    ctx: &str,
+) -> Result<sculta_core::Material, String> {
+    use sculta_core::usd::{project_uvs, Channel, TextureMap};
+    let text = |key: &str| kw.get(key).map(|v| v.as_str(ctx)).transpose();
+    let unlit = kw
+        .get("unlit")
+        .map(|v| v.as_bool(ctx))
+        .transpose()?
+        .unwrap_or(false);
+    if unlit && (!kw.contains_key("texture") || kw.contains_key("emissive_texture")) {
+        return Err(format!(
+            "{ctx}: unlit=true needs texture= and cannot also have emissive_texture="
+        ));
+    }
+    for (key, channel) in [
+        (
+            "texture",
+            if unlit {
+                Channel::Emissive
+            } else {
+                Channel::Diffuse
+            },
+        ),
+        ("emissive_texture", Channel::Emissive),
+        ("normal_map", Channel::Normal),
+        ("metallic_map", Channel::Metallic),
+        ("roughness_map", Channel::Roughness),
+        ("opacity_map", Channel::Opacity),
+        ("occlusion_map", Channel::Occlusion),
+    ] {
+        let Some(file) = text(key)? else { continue };
+        let mut map = TextureMap::new(scene.load_texture(file)?, channel);
+        if let Some(w) = text("wrap")? {
+            map.wrap_s = w.into();
+            map.wrap_t = w.into();
+        }
+        if let Some(f) = text("filter")? {
+            map.filter = f.into();
+        }
+        if matches!(channel, Channel::Diffuse | Channel::Emissive) {
+            if let Some(c) = text("color_space")? {
+                map.color_space = c.into();
+            }
+            let tint = if tinted {
+                [mat.color[0], mat.color[1], mat.color[2]]
+            } else {
+                [1.; 3]
+            };
+            if channel == Channel::Diffuse {
+                mat.color[..3].copy_from_slice(&tint);
+                map.tint(tint, 1.);
+            } else {
+                if unlit {
+                    mat.color[..3].fill(0.);
+                }
+                if !kw.contains_key("emissive") {
+                    mat.emissive = if unlit { tint } else { [1.; 3] };
+                }
+                map.tint(mat.emissive, mat.emissive_strength);
+            }
+        }
+        map.apply(&mut mat, channel)?;
+    }
+    if !mat.usd_maps.is_empty() {
+        let faces = sculta_core::FaceSelector::parse_simple(filter.unwrap_or("all"))?.select(mesh);
+        if faces.is_empty() {
+            return Err(format!("{ctx}: texture matched no faces"));
+        }
+        project_uvs(mesh, &faces, text("projection")?.unwrap_or("auto"))?;
+        // Bake a rectangular texture region into st, keeping the USD graph
+        // compatible with viewers that only support a direct primvar reader.
+        if let Some(region) = kw.get("uv_region") {
+            let bounds = region.as_vec2_list(ctx)?;
+            let &[(u0, v0), (u1, v1)] = bounds.as_slice() else {
+                return Err(format!("{ctx}: expected uv_region=[(u0,v0),(u1,v1)]"));
+            };
+            if u0 == u1 || v0 == v1 {
+                return Err(format!("{ctx}: uv_region must have nonzero width and height"));
+            }
+            for fi in faces {
+                for [u, v] in &mut mesh.faces[fi].uvs {
+                    *u = (u0 + (u1 - u0) * f64::from(*u)) as f32;
+                    *v = (v0 + (v1 - v0) * f64::from(*v)) as f32;
+                    if !u.is_finite() || !v.is_finite() {
+                        return Err(format!("{ctx}: uv_region gives invalid coordinates"));
+                    }
+                }
+            }
+        }
+    } else if ["wrap", "filter", "color_space", "projection", "uv_region"]
+        .iter()
+        .any(|k| kw.contains_key(*k))
+    {
+        return Err(format!("{ctx}: texture settings require an image map"));
+    }
+    Ok(mat)
 }

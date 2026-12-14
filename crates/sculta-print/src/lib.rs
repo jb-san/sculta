@@ -333,6 +333,12 @@ impl LoadedInput {
             "3mf" => self.export_3mf(printer, material, opts_3mf),
             "step" | "stp" => export_step_mm_bytes(&self.to_merged_mesh()),
             "stl" | "obj" => export_mesh_bytes(&self.to_merged_mesh(), &ext_low).map_err(PrintError::Export),
+            #[cfg(feature = "usd")]
+            fmt if sculta_core::usd::is_usd(fmt) => match &self.geometry {
+                LoadedGeometry::Scene(s) => s.export_scene_bytes(fmt).map_err(|e| PrintError::Export(e.to_string())),
+                LoadedGeometry::Mesh(m) => sculta_core::usd::write_usd_bytes(m, &self.source_label, fmt, Unit::Millimeter)
+                    .map_err(PrintError::Export),
+            },
             "glb" => match &self.geometry {
                 LoadedGeometry::Scene(s) if s.placed_nodes().nth(1).is_some() => {
                     let nodes: Vec<_> = s.placed_nodes().collect();
@@ -696,7 +702,7 @@ pub fn load_mesh_bytes(bytes: &[u8], ext: &str, label: &str) -> Result<LoadedInp
     Ok(LoadedInput {
         source_label: label.into(),
         is_sculta_source: false,
-        mesh_unit: (ext_low == "glb").then_some(Unit::Meter),
+        mesh_unit: sculta_core::import::imports_in_meters(&ext_low).then_some(Unit::Meter),
         geometry: LoadedGeometry::Mesh(mesh),
     })
 }
@@ -780,6 +786,10 @@ fn looks_like_file_path(input: &str) -> bool {
         return false;
     }
     if let Some(ext) = Path::new(trimmed).extension().and_then(|s| s.to_str()) {
+        #[cfg(feature = "usd")]
+        if sculta_core::usd::is_usd(ext) {
+            return true;
+        }
         if matches!(
             ext.to_ascii_lowercase().as_str(),
             "sculta" | "stl" | "obj" | "glb" | "3mf" | "step" | "stp"
@@ -814,6 +824,10 @@ pub fn load_input_path_with_roots(path_or_stdin: &str, roots: &[PathBuf]) -> Res
         std::io::stdin().read_to_end(&mut buf)?;
         if buf.is_empty() {
             return Err(PrintError::InvalidMesh("stdin input is empty".into()));
+        }
+        #[cfg(feature = "usd")]
+        if buf.starts_with(b"#usda") || buf.starts_with(b"PXR-USDC") || buf.starts_with(b"PK\x03\x04") {
+            return load_mesh_bytes(&buf, "usd", "stdin");
         }
         if buf.starts_with(b"glTF") {
             return load_mesh_bytes(&buf, "glb", "stdin");
@@ -850,6 +864,19 @@ pub fn load_input_path_with_roots(path_or_stdin: &str, roots: &[PathBuf]) -> Res
         "sculta" => {
             let src = std::fs::read_to_string(path)?;
             load_sculta_script_with_roots(&src, stem, roots)
+        }
+        #[cfg(feature = "usd")]
+        fmt if sculta_core::usd::is_usd(fmt) => {
+            let mut scene = Scene::new();
+            scene.strict_manifold = false;
+            scene.set_fs_import_roots(roots.to_vec());
+            scene.import_scene(path_or_stdin, None).map_err(|e| PrintError::InvalidMesh(e.to_string()))?;
+            Ok(LoadedInput {
+                source_label: stem.into(),
+                is_sculta_source: false,
+                mesh_unit: Some(scene.unit),
+                geometry: LoadedGeometry::Scene(scene),
+            })
         }
         "stl" | "obj" | "glb" => {
             let bytes = std::fs::read(path)?;
