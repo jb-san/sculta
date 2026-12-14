@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/sculta-usd",
     "crates/sculta-core",
     "crates/sculta-lang",
     "crates/sculta-cli",

@@ -136,7 +136,8 @@ impl TextureMap {
     }
 }
 
-pub(super) fn image(name: &str, data: Arc<[u8]>) -> Result<Texture, String> {
+/// Validate an attached PNG or JPEG and construct a texture with clamp sampling.
+pub fn image(name: &str, data: Arc<[u8]>) -> Result<Texture, String> {
     if data.len() > MAX_IMAGE {
         return Err(format!("texture '{name}' exceeds 8 MiB"));
     }

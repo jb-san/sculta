@@ -107,7 +107,7 @@ fn encode<'a>(
                 placed = trs.transform_mesh(mesh);
                 &placed
             };
-            write_mesh(&mut data, &path, mesh, &mut asset, "textures/")?;
+            write_mesh(&mut data, &path, mesh, &mut asset, Some("textures/"))?;
             continue;
         }
         // Keep explicit prototype origins. Named parts are already in world space.
@@ -122,7 +122,13 @@ fn encode<'a>(
             String::clone(file)
         } else {
             let mut part = layer(unit, "Part");
-            write_mesh(&mut part, "/Part", &local, &mut asset, "parts/textures/")?;
+            write_mesh(
+                &mut part,
+                "/Part",
+                &local,
+                &mut asset,
+                Some("parts/textures/"),
+            )?;
             let id = path.rsplit('/').next().ok_or("missing component name")?;
             // Numbered siblings with identical local layers can share a file
             // even after load_scene has made them independently editable.
@@ -246,7 +252,7 @@ fn write_mesh(
     path: &str,
     mesh: &PolyMesh,
     asset: &mut UsdAsset,
-    directory: &str,
+    directory: Option<&str>,
 ) -> Result<()> {
     if mesh.faces.is_empty() || mesh.verts.is_empty() {
         return Err(format!("empty mesh at {path}").into());
@@ -377,21 +383,17 @@ fn write_mesh(
         } else {
             path.to_string()
         };
-        bind_material(
-            data,
-            &target,
-            &format!("{path}/Material_{id}"),
-            material,
-            asset,
-            directory,
-        )?;
+        if let Some(directory) = directory {
+            let path = format!("{path}/Material_{id}");
+            write_material(data, &path, material, asset, directory)?;
+            bind_material(data, &target, &path)?;
+        }
     }
     Ok(())
 }
 
-fn bind_material(
+fn write_material(
     data: &mut sdf::Data,
-    target: &str,
     path: &str,
     m: &Material,
     asset: &mut UsdAsset,
@@ -466,6 +468,10 @@ fn bind_material(
         "connectionPaths",
         Value::PathListOp(sdf::PathListOp::explicit([output])),
     );
+    Ok(())
+}
+
+fn bind_material(data: &mut sdf::Data, target: &str, path: &str) -> Result<()> {
     data.set_field(
         &sdf::Path::new(target)?,
         "apiSchemas",
@@ -593,4 +599,27 @@ fn write_maps(
         connect(data, format!("{path}/Surface.inputs:{key}"), ty, output)?;
     }
     Ok(maps)
+}
+
+/// Encode a mesh in metres in the caller's coordinate frame. Preserve UVs and
+/// GeomSubsets but leave material bindings for the composing layer.
+pub fn geometry_layer(mesh: &PolyMesh, y_up: bool) -> std::result::Result<Vec<u8>, String> {
+    let mut data = layer(Unit::Meter, "Part");
+    if y_up {
+        data.set_field(&sdf::Path::abs_root(), "upAxis", token("Y"));
+    }
+    write_mesh(&mut data, "/Part", mesh, &mut UsdAsset::default(), None)
+        .and_then(|_| serialize(&data, "usdc"))
+        .map_err(|e| format!("USD geometry: {e}"))
+}
+
+/// A referenceable UsdPreviewSurface material plus its relative texture files.
+pub fn material_layer(material: &Material) -> std::result::Result<UsdAsset, String> {
+    let mut asset = UsdAsset::default();
+    let mut data = sdf::Data::rooted();
+    data.set_field(&sdf::Path::abs_root(), "defaultPrim", token("Material"));
+    write_material(&mut data, "/Material", material, &mut asset, "textures/")
+        .map_err(|e| format!("USD material: {e}"))?;
+    asset.layer = serialize(&data, "usda").map_err(|e| format!("USD material: {e}"))?;
+    Ok(asset)
 }

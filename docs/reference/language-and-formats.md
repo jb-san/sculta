@@ -182,6 +182,8 @@ Import and export support are tracked separately below for core Sculta (`sculta`
 
 ### USD interchange
 
+For normalized metre-based assets, variant sets, shared materials, placement anchors and instanced layouts, see the [sculta-usd library and CLI](../../crates/sculta-usd/README.md). The following section covers the original Sculta interchange commands.
+
 Enable the optional `usd` Cargo feature with Rust 1.96 or newer. It uses the pure-Rust `openusd` and `openusd-schemas` crates. The compact default binaries and bundled npm module omit these codecs.
 
 #### Reusable parts and layouts

@@ -36,6 +36,7 @@ pub fn read_usd_parts(bytes: &[u8], yup: Option<bool>) -> std::result::Result<Pa
     };
     let resolver = Resolver {
         root: root.into(),
+        allowed: None,
         bytes: Some(bytes.into()),
         cache: Rc::new(ar::DefaultResolver::new()),
         remaining: Rc::new(Cell::new(MAX_IMPORT_BYTES)),
@@ -49,20 +50,47 @@ pub fn read_usd_parts_file(path: &Path, yup: Option<bool>) -> std::result::Resul
     let root = path
         .canonicalize()
         .map_err(|e| format!("read {}: {e}", path.display()))?;
+    let allowed = root.parent().ok_or("missing USD parent")?.to_owned();
+    read_file(root, allowed, yup)
+}
+
+/// Open a nested asset that shares dependencies with other assets in a catalog.
+/// Both the root layer and all its dependencies must resolve inside `directory`.
+pub fn read_usd_parts_in(
+    path: &Path,
+    directory: &Path,
+    yup: Option<bool>,
+) -> std::result::Result<Parts, String> {
+    let allowed = directory.canonicalize().map_err(|e| e.to_string())?;
+    let root = path.canonicalize().map_err(|e| e.to_string())?;
+    if !allowed.is_dir() || !root.starts_with(&allowed) {
+        return Err("USD file outside catalog".into());
+    }
+    read_file(root, allowed, yup)
+}
+
+fn read_file(
+    root: PathBuf,
+    allowed: PathBuf,
+    yup: Option<bool>,
+) -> std::result::Result<Parts, String> {
+    let path = root.display().to_string();
     let resolver = Resolver {
         root,
+        allowed: Some(allowed),
         bytes: None,
         cache: Rc::new(ar::DefaultResolver::new()),
         remaining: Rc::new(Cell::new(MAX_IMPORT_BYTES)),
         images: Default::default(),
     };
-    decode(resolver, yup).map_err(|e| format!("USD import {}: {e}", path.display()))
+    decode(resolver, yup).map_err(|e| format!("USD import {path}: {e}"))
 }
 
 // The default resolver searches the host filesystem, even for an anonymous stage.
 #[derive(Clone)]
 struct Resolver {
     root: PathBuf,
+    allowed: Option<PathBuf>,
     bytes: Option<Rc<[u8]>>,
     images: Rc<RefCell<HashMap<String, Texture>>>,
     // Only its unique cache ID is used, never its search or file access methods.
@@ -89,7 +117,8 @@ impl ar::Resolver for Resolver {
         }
         let dir = self.root.parent()?;
         let file = dir.join(path).canonicalize().ok()?;
-        (file.starts_with(dir) && file.is_file()).then(|| ar::ResolvedPath::new(file))
+        (file.starts_with(self.allowed.as_ref()?) && file.is_file())
+            .then(|| ar::ResolvedPath::new(file))
     }
     fn resolve_for_new_asset(&self, _: &str) -> Option<ar::ResolvedPath> {
         None
@@ -109,8 +138,11 @@ impl ar::Resolver for Resolver {
             bytes.to_vec()
         } else {
             let file = path.canonicalize()?;
-            if !file.starts_with(self.root.parent().ok_or(io::ErrorKind::PermissionDenied)?)
-                || !file.is_file()
+            if !file.starts_with(
+                self.allowed
+                    .as_ref()
+                    .ok_or(io::ErrorKind::PermissionDenied)?,
+            ) || !file.is_file()
             {
                 return Err(io::ErrorKind::PermissionDenied.into());
             }

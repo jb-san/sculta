@@ -24,6 +24,8 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - name: Check optional USD interchange
         run: cargo test --locked --features usd -p sculta-core -p sculta-lang --test usd
+      - name: Check reusable USD assets and layouts
+        run: cargo test --locked -p sculta-usd
       - name: Run Rust workspace test suite
         run: >
           cargo test --locked --release
