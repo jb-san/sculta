@@ -1,0 +1,58 @@
+# Empty produce island. Run from this directory. Origin at floor centre.
+units("mm")
+width = 1250
+height = 850
+post = 54
+overhang = 10
+kick = 98
+gap = 10
+oak_thickness = 18
+apron_h = 26
+deck_h = 12
+lip_h = 40
+lip_w = 29
+lip_inset = 30
+liner_h = 9
+
+side = width/2-overhang
+post_axis = side-post/2
+span = 2*(side-post)
+deck_z = height-lip_h-deck_h
+top = deck_z-apron_h
+slat_h = (top-kick-3*gap)/4
+skin = side-3
+support = skin-oak_thickness
+outer = width/2-lip_inset
+inner = outer-lip_w
+
+def positions(r,z) = [(0,-r,z),(r,0,z),(0,r,z),(-r,0,z)]
+def turns() = [(0,0,0),(0,0,90),(0,0,180),(0,0,-90)]
+def steel(m) = m | mat("Charcoal powder coat",color=(0.205,0.201,0.195),metallic=0.36,roughness=0.38) | vcolor(color=(0.205,0.201,0.195))
+def black(m) = m | mat("Black satin",color=(0.105,0.101,0.098),metallic=0.15,roughness=0.56) | vcolor(color=(0.105,0.101,0.098))
+# Each row samples a different strip of the same timber scan.
+def oak(m,a,b) = m | mat("Honey oak",texture="materials/honey-oak.png",projection="box",uv_region=[(0,a),(1,b)],roughness=0.48,unlit=false) | vcolor(color=(0.75,0.50,0.30))
+
+_post = steel(box(post,post,deck_z) | bevel(vertical,2.4,segs=4))
+inst(_post,name="post",at=[(-post_axis,-post_axis,deck_z/2),(post_axis,-post_axis,deck_z/2),(post_axis,post_axis,deck_z/2),(-post_axis,post_axis,deck_z/2)],group="Frame")
+_skirt = black(box(span,24,kick) | bevel(all,1.2,segs=2))
+inst(_skirt,name="skirt",at=positions(support-16,kick/2),rot=turns(),group="Plinth")
+_back = black(box(span,24,top-kick))
+inst(_back,name="backing",at=positions(support-12,(kick+top)/2),rot=turns(),group="Frame")
+_apron = steel(box(span,30,apron_h) | bevel(all,1.5,segs=3))
+inst(_apron,name="apron",at=positions(side-15,deck_z-apron_h/2),rot=turns(),group="Frame")
+
+# The four rotations give front, right, back and left placements in that order.
+def board(a,b) = oak(box(span,oak_thickness,slat_h) | bevel(all,1.35,segs=3),a,b)
+def row(i) = positions(skin-oak_thickness/2,kick+slat_h/2+i*(slat_h+gap))
+inst(board(0.012,0.229),name="lower",at=row(0),rot=turns(),group="Cladding")
+inst(board(0.475,0.258),name="lower_mid",at=row(1),rot=turns(),group="Cladding")
+inst(board(0.512,0.729),name="upper_mid",at=row(2),rot=turns(),group="Cladding")
+inst(board(0.981,0.764),name="upper",at=row(3),rot=turns(),group="Cladding")
+
+# The removable liner rests on a full metal deck, inside four mitred oak rails.
+deck = steel(box(width,width,deck_h,z0=deck_z) | bevel(vertical,12,segs=6) | bevel(top_rim,2,segs=3) | bevel(bottom_rim,2,segs=3)) | group("Tray")
+_rail = extrude2d([(-outer,-lip_w/2),(outer,-lip_w/2),(inner,lip_w/2),(-inner,lip_w/2)],0,lip_h) | bevel(top_rim,1,segs=2)
+inst(oak(_rail,0.246,0.296),name="rim",at=positions(outer-lip_w/2,height-lip_h),rot=turns(),group="Tray")
+liner = box(inner*2-2,inner*2-2,liner_h,z0=height-lip_h) | bevel(vertical,4,segs=4) | bevel(top_rim,0.8,segs=2)
+  | mat("Anthracite tray liner",color=(0.195,0.19,0.185),roughness=0.88)
+  | vcolor(color=(0.195,0.19,0.185)) | group("Tray")

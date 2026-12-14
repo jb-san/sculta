@@ -1,0 +1,349 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "World"
+{
+    def Xform "Tray"
+    {
+        def "deck" (
+            prepend references = @./parts/deck-f21cde8bb5773acd.usdc@
+        )
+        {
+            double3 xformOp:translate = (0, 0, 804)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def "liner" (
+            prepend references = @./parts/liner-835b43cac3d3b0a9.usdc@
+        )
+        {
+            double3 xformOp:translate = (0, 0, 814.5)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def "rim_0" (
+            prepend references = @./parts/rim-a1d8dc355dbacd86.usdc@
+        )
+        {
+            double3 xformOp:translate = (0, -580.5, 810)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def "rim_1" (
+            prepend references = @./parts/rim-a1d8dc355dbacd86.usdc@
+        )
+        {
+            quatd xformOp:orient = (0.7071067811865476, 0, 0, 0.7071067811865475)
+            double3 xformOp:translate = (580.5, 0, 810)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "rim_2" (
+            prepend references = @./parts/rim-a1d8dc355dbacd86.usdc@
+        )
+        {
+            quatd xformOp:orient = (6.123233995736766e-17, 0, 0, 1)
+            double3 xformOp:translate = (0, 580.5, 810)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "rim_3" (
+            prepend references = @./parts/rim-a1d8dc355dbacd86.usdc@
+        )
+        {
+            quatd xformOp:orient = (0.7071067811865476, 0, 0, -0.7071067811865475)
+            double3 xformOp:translate = (-580.5, 0, 810)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+    }
+
+    def Xform "Frame"
+    {
+        def "apron_0" (
+            prepend references = @./parts/apron-54fbc075675ce86c.usdc@
+        )
+        {
+            double3 xformOp:translate = (0, -600, 785)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def "apron_1" (
+            prepend references = @./parts/apron-54fbc075675ce86c.usdc@
+        )
+        {
+            quatd xformOp:orient = (0.7071067811865476, 0, 0, 0.7071067811865475)
+            double3 xformOp:translate = (600, 0, 785)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "apron_2" (
+            prepend references = @./parts/apron-54fbc075675ce86c.usdc@
+        )
+        {
+            quatd xformOp:orient = (6.123233995736766e-17, 0, 0, 1)
+            double3 xformOp:translate = (0, 600, 785)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "apron_3" (
+            prepend references = @./parts/apron-54fbc075675ce86c.usdc@
+        )
+        {
+            quatd xformOp:orient = (0.7071067811865476, 0, 0, -0.7071067811865475)
+            double3 xformOp:translate = (-600, 0, 785)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "backing_0" (
+            prepend references = @./parts/backing-8a91a2b997182f5c.usdc@
+        )
+        {
+            double3 xformOp:translate = (0, -582, 435)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def "backing_1" (
+            prepend references = @./parts/backing-8a91a2b997182f5c.usdc@
+        )
+        {
+            quatd xformOp:orient = (0.7071067811865476, 0, 0, 0.7071067811865475)
+            double3 xformOp:translate = (582, 0, 435)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "backing_2" (
+            prepend references = @./parts/backing-8a91a2b997182f5c.usdc@
+        )
+        {
+            quatd xformOp:orient = (6.123233995736766e-17, 0, 0, 1)
+            double3 xformOp:translate = (0, 582, 435)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "backing_3" (
+            prepend references = @./parts/backing-8a91a2b997182f5c.usdc@
+        )
+        {
+            quatd xformOp:orient = (0.7071067811865476, 0, 0, -0.7071067811865475)
+            double3 xformOp:translate = (-582, 0, 435)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "post_0" (
+            prepend references = @./parts/post-370731648e219751.usdc@
+        )
+        {
+            double3 xformOp:translate = (-588, -588, 399)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def "post_1" (
+            prepend references = @./parts/post-370731648e219751.usdc@
+        )
+        {
+            double3 xformOp:translate = (588, -588, 399)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def "post_2" (
+            prepend references = @./parts/post-370731648e219751.usdc@
+        )
+        {
+            double3 xformOp:translate = (588, 588, 399)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def "post_3" (
+            prepend references = @./parts/post-370731648e219751.usdc@
+        )
+        {
+            double3 xformOp:translate = (-588, 588, 399)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def Xform "Cladding"
+    {
+        def "lower_0" (
+            prepend references = @./parts/lower-e8d949e913e347db.usdc@
+        )
+        {
+            double3 xformOp:translate = (0, -603, 178.5)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def "lower_1" (
+            prepend references = @./parts/lower-e8d949e913e347db.usdc@
+        )
+        {
+            quatd xformOp:orient = (0.7071067811865476, 0, 0, 0.7071067811865475)
+            double3 xformOp:translate = (603, 0, 178.5)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "lower_2" (
+            prepend references = @./parts/lower-e8d949e913e347db.usdc@
+        )
+        {
+            quatd xformOp:orient = (6.123233995736766e-17, 0, 0, 1)
+            double3 xformOp:translate = (0, 603, 178.5)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "lower_3" (
+            prepend references = @./parts/lower-e8d949e913e347db.usdc@
+        )
+        {
+            quatd xformOp:orient = (0.7071067811865476, 0, 0, -0.7071067811865475)
+            double3 xformOp:translate = (-603, 0, 178.5)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "lower_mid_0" (
+            prepend references = @./parts/lower_mid-5d5e604c0081e8a2.usdc@
+        )
+        {
+            double3 xformOp:translate = (0, -603, 349.5)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def "lower_mid_1" (
+            prepend references = @./parts/lower_mid-5d5e604c0081e8a2.usdc@
+        )
+        {
+            quatd xformOp:orient = (0.7071067811865476, 0, 0, 0.7071067811865475)
+            double3 xformOp:translate = (603, 0, 349.5)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "lower_mid_2" (
+            prepend references = @./parts/lower_mid-5d5e604c0081e8a2.usdc@
+        )
+        {
+            quatd xformOp:orient = (6.123233995736766e-17, 0, 0, 1)
+            double3 xformOp:translate = (0, 603, 349.5)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "lower_mid_3" (
+            prepend references = @./parts/lower_mid-5d5e604c0081e8a2.usdc@
+        )
+        {
+            quatd xformOp:orient = (0.7071067811865476, 0, 0, -0.7071067811865475)
+            double3 xformOp:translate = (-603, 0, 349.5)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "upper_0" (
+            prepend references = @./parts/upper-0d040b9a50038579.usdc@
+        )
+        {
+            double3 xformOp:translate = (0, -603, 691.5)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def "upper_1" (
+            prepend references = @./parts/upper-0d040b9a50038579.usdc@
+        )
+        {
+            quatd xformOp:orient = (0.7071067811865476, 0, 0, 0.7071067811865475)
+            double3 xformOp:translate = (603, 0, 691.5)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "upper_2" (
+            prepend references = @./parts/upper-0d040b9a50038579.usdc@
+        )
+        {
+            quatd xformOp:orient = (6.123233995736766e-17, 0, 0, 1)
+            double3 xformOp:translate = (0, 603, 691.5)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "upper_3" (
+            prepend references = @./parts/upper-0d040b9a50038579.usdc@
+        )
+        {
+            quatd xformOp:orient = (0.7071067811865476, 0, 0, -0.7071067811865475)
+            double3 xformOp:translate = (-603, 0, 691.5)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "upper_mid_0" (
+            prepend references = @./parts/upper_mid-977176f5e579528f.usdc@
+        )
+        {
+            double3 xformOp:translate = (0, -603, 520.5)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def "upper_mid_1" (
+            prepend references = @./parts/upper_mid-977176f5e579528f.usdc@
+        )
+        {
+            quatd xformOp:orient = (0.7071067811865476, 0, 0, 0.7071067811865475)
+            double3 xformOp:translate = (603, 0, 520.5)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "upper_mid_2" (
+            prepend references = @./parts/upper_mid-977176f5e579528f.usdc@
+        )
+        {
+            quatd xformOp:orient = (6.123233995736766e-17, 0, 0, 1)
+            double3 xformOp:translate = (0, 603, 520.5)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "upper_mid_3" (
+            prepend references = @./parts/upper_mid-977176f5e579528f.usdc@
+        )
+        {
+            quatd xformOp:orient = (0.7071067811865476, 0, 0, -0.7071067811865475)
+            double3 xformOp:translate = (-603, 0, 520.5)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+    }
+
+    def Xform "Plinth"
+    {
+        def "skirt_0" (
+            prepend references = @./parts/skirt-5c9e3f21eaadeb79.usdc@
+        )
+        {
+            double3 xformOp:translate = (0, -578, 49)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def "skirt_1" (
+            prepend references = @./parts/skirt-5c9e3f21eaadeb79.usdc@
+        )
+        {
+            quatd xformOp:orient = (0.7071067811865476, 0, 0, 0.7071067811865475)
+            double3 xformOp:translate = (578, 0, 49)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "skirt_2" (
+            prepend references = @./parts/skirt-5c9e3f21eaadeb79.usdc@
+        )
+        {
+            quatd xformOp:orient = (6.123233995736766e-17, 0, 0, 1)
+            double3 xformOp:translate = (0, 578, 49)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def "skirt_3" (
+            prepend references = @./parts/skirt-5c9e3f21eaadeb79.usdc@
+        )
+        {
+            quatd xformOp:orient = (0.7071067811865476, 0, 0, -0.7071067811865475)
+            double3 xformOp:translate = (-578, 0, 49)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+    }
+}
